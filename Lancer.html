@@ -66,8 +66,8 @@ article{min-width:0;align-self:center}
 .take:after{width:88%;height:88%;border:clamp(3px,.4vw,7px) solid #31190e54}
 .sq.over:before{box-shadow:inset 0 0 0 3px #fff8}
 .sq.drag-source .man{opacity:.22}
-#floating{position:fixed;z-index:90;pointer-events:none;left:0;top:0}
-#floating svg{width:100%;height:100%}
+#floating{position:fixed;will-change:transform;z-index:90;pointer-events:none;left:0;top:0}
+#floating svg{display:block;width:100%;height:100%}
 aside{min-width:0;position:relative;display:flex;flex-direction:column;align-self:stretch;padding:6px 0}
 .card,dialog{background:var(--card);border-radius:9px;overflow:hidden}
 .card{display:flex;flex-direction:column;flex:1}
@@ -515,7 +515,7 @@ function toggleSlide(){
  sliding=!sliding;save('lancerSlide',sliding?'yes':'no');paintSlide()
 }
 function paintSlide(){
- $('slide').innerHTML='Piece movement<span>'+(motion()?'Quick slide':'Instant')+ic('flip')+'</span>'
+ $('slide').innerHTML='Piece movement<span>'+(motion()?'Smooth slide':'Instant')+ic('flip')+'</span>'
  $('slide').setAttribute('aria-pressed',String(motion()))
 }
 const motion=()=>sliding&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -575,32 +575,50 @@ const sq=i=>$('board').children[reverse?79-i:i]
 function draw(){
  const opts=legal(g,sel),c=check(g,g.t),can=interactive()
  players()
- $('board').innerHTML=Array.from({length:80},(_,k)=>{
+ // Keep unchanged pieces mounted so another selection doesn't interrupt a slide.
+ const grid=$('board')
+ for(let k=0;k<80;k++){
   let i=reverse?79-k:k,v=g.b[i],s=nameOf(i),p=v.toUpperCase()
   const classes=['sq',(i+Math.floor(i/10))%2?'dk':'',sel===i?'selected':g.last.includes(i)?(i===g.last[1]?'last to':'last'):'',
    c&&v===piece('K',g.t)?'danger':'',opts.includes(i)?(v==='.'&&!(g.b[sel].toUpperCase()==='P'&&i===g.ep)?'dot':'take'):'',
    can&&side(v)===g.t?'can':''].filter(Boolean).join(' ')
-  const tile=(k%4)+4*(Math.floor(k/10)%4)
-  return '<button style="--u:'+(tile%4)*100/3+'%;--v:'+Math.floor(tile/4)*100/3+'%" data-i="'+i+'" aria-label="'+s+(v==='.'?'':' '+color(side(v))+' '+names[p])+'" class="'+classes+'">'+
-    (k%10?'':'<small>'+s[1]+'</small>')+(k<70?'':'<b>'+s[0]+'</b>')+(v==='.'?'':icon(v))+'</button>'
- }).join('')
+  let tile=grid.children[k]
+  if(!tile){
+   tile=document.createElement('button')
+   tile.style.cssText='--u:'+(k%4)*100/3+'%;--v:'+(Math.floor(k/10)%4)*100/3+'%'
+   grid.append(tile)
+  }
+  if(tile.className!==classes)tile.className=classes
+  if(tile.dataset.i===String(i)&&tile.dataset.piece===v)continue
+  tile.dataset.i=String(i)
+  tile.dataset.piece=v
+  tile.style.zIndex=''
+  tile.setAttribute('aria-label',s+(v==='.'?'':' '+color(side(v))+' '+names[p]))
+  tile.innerHTML=(k%10?'':'<small>'+s[1]+'</small>')+(k<70?'':'<b>'+s[0]+'</b>')+(v==='.'?'':icon(v))
+ }
 }
-function travel(i,j,ms){
- let from=sq(i).getBoundingClientRect(),to=sq(j).getBoundingClientRect(),man=sq(j).querySelector('svg')
+function travel(i,j,ms,drop=null){
+ const tile=sq(j),man=tile.querySelector('.man')
  if(!man)return
- const dx=from.left-to.left,dy=from.top-to.top
- const tile=sq(j)
+ const from=drop||sq(i).getBoundingClientRect(),to=tile.getBoundingClientRect()
+ const dx=from.left-to.left+(from.width-to.width)/2
+ const dy=from.top-to.top+(from.height-to.height)/2
+ const scale=drop?drop.width/man.getBoundingClientRect().width:1
  tile.style.zIndex=3
- const slide=man.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:ms,easing:'ease-out'})
- slide.onfinish=()=>{tile.style.zIndex=''}
+ const slide=man.animate([
+  {transform:`translate3d(${dx}px,${dy}px,0) scale(${scale})`},
+  {transform:'translate3d(0,0,0) scale(1)'}
+ ],{duration:ms,easing:drop?'cubic-bezier(.2,.65,.3,1)':'cubic-bezier(.25,.1,.25,1)'})
+ slide.onfinish=slide.oncancel=()=>{if(man.parentNode===tile)tile.style.zIndex=''}
 }
-function feedback(before,dragged=false){
+function feedback(before,drop=null){
  const [i,j]=g.last
- const ms=motion()&&!dragged?105:0
+ const distance=Math.hypot(i%10-j%10,Math.floor(i/10)-Math.floor(j/10))
+ const ms=motion()?(drop?105:Math.min(285,155+22*distance)):0
  if(ms){
-  travel(i,j,ms)
+  travel(i,j,ms,drop)
   if(before.b[i].toUpperCase()==='K'&&Math.abs(i-j)===2)
-   travel(j>i?i+4:i-5,j>i?j-1:j+1,ms)
+   travel(j>i?i+4:i-5,j>i?j-1:j+1,drop?190:ms)
  }
  soundMove(before,g,ms*.00075)
  $('live').textContent=g.end||g.h.at(-1)+'. '+color(g.t)+' to move'
@@ -668,18 +686,18 @@ function choose(i){
  if(mode==='home'){beginLocalClock();mode='local';sel=i;render()}
  else{sel=i;draw()}
 }
-function tap(i,dragged=false){
+function tap(i,drop=null){
  if(!interactive())return
  if(legal(g,sel).includes(i)){
   if(g.b[sel].toUpperCase()==='P'&&(i<10||i>=70)){
    $('choice').innerHTML=[...'QRBNL'].map(p=>'<button onclick="move('+i+',\''+p+'\')">'+icon(piece(p,g.t))+names[p]+'</button>').join('')
    $('promotion').showModal();return
   }
-  return move(i,'Q',dragged)
+  return move(i,'Q',drop)
  }
  if(sel!==-1||side(g.b[i])===g.t)choose(sel!==i&&side(g.b[i])===g.t?i:-1)
 }
-function move(j,q,dragged=false){
+function move(j,q,drop=null){
  $('promotion').close()
  let i=sel
  if(!interactive()||!legal(g,i).includes(j))return
@@ -687,12 +705,13 @@ function move(j,q,dragged=false){
  if(!me){if(gameClock&&gameClock.tc!=='0'&&settle(gameClock,g.t)){gameClock.at=0;g.end=flag(g.t);render();return}stack.push(before);clockStack.push(gameClock?{...gameClock}:null);if(gameClock&&gameClock.tc!=='0')gameClock[g.t===1?'w':'b']+=gameClock.inc}
  // Render the landing immediately. The server still checks turn and legality.
  g=play(before,i,j,q);sel=-1
- render();feedback(before,dragged)
+ render();feedback(before,drop)
  if(me)return sync('move',{i,j,q},before)
  if(mode==='bot')queueBot()
 }
 function clearDrag(){
  if(!gesture)return
+ cancelAnimationFrame(gesture.frame)
  $('floating').hidden=true
  gesture.hover?.classList.remove('over')
  sq(gesture.i)?.classList.remove('drag-source')
@@ -709,7 +728,8 @@ board.addEventListener('pointerdown',ev=>{
 document.addEventListener('pointermove',ev=>{
  const h=gesture
  if(!h||h.id!==ev.pointerId||!interactive())return
- if(!h.drag){
+ const first=!h.drag
+ if(first){
   if(Math.hypot(ev.clientX-h.x,ev.clientY-h.y)<5)return
   h.drag=true
   board.setPointerCapture(ev.pointerId)
@@ -719,22 +739,34 @@ document.addEventListener('pointermove',ev=>{
   const f=$('floating');f.style.width=f.style.height=h.sz+'px'
   f.innerHTML=icon(g.b[h.i]);f.hidden=false
  }
- const x=ev.clientX,y=ev.clientY
- $('floating').style.transform='translate('+(x-h.sz/2)+'px,'+(y-h.sz*(ev.pointerType==='touch'?.75:.5))+'px)'
- h.hover?.classList.remove('over')
- h.hover=document.elementFromPoint(x,y)?.closest('.sq')
- if(h.hover?.matches('.dot,.take'))h.hover.classList.add('over')
+ h.cx=ev.clientX;h.cy=ev.clientY
+ if(h.frame)return
+ const paintDrag=()=>{
+  h.frame=0
+  const x=h.cx,y=h.cy
+  const hover=document.elementFromPoint(x,y)?.closest('.sq')
+  if(h.hover!==hover){
+   h.hover?.classList.remove('over')
+   h.hover=hover
+   if(hover?.matches('.dot,.take'))hover.classList.add('over')
+  }
+  const top=y-h.sz*(ev.pointerType==='touch'?.75:.5)
+  $('floating').style.transform=`translate3d(${x-h.sz/2}px,${top}px,0)`
+ }
+ if(first)paintDrag()
+ else h.frame=requestAnimationFrame(paintDrag)
 })
 let skipClick=false
 document.addEventListener('pointerup',ev=>{
  if(!gesture||gesture.id!==ev.pointerId)return
  const h=gesture
+ const drop=h.drag&&motion()&&$('floating').getBoundingClientRect()
  clearDrag()
  if(!h.drag)return
  skipClick=true;setTimeout(()=>{skipClick=false},0)
  const el=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.sq')
- if(el&&legal(g,h.i).includes(Number(el.dataset.i)))tap(Number(el.dataset.i),true)
- else draw()
+ if(el&&legal(g,h.i).includes(Number(el.dataset.i)))tap(Number(el.dataset.i),drop)
+ else if(drop)travel(h.i,h.i,160,drop)
 })
 document.addEventListener('pointercancel',clearDrag)
 window.addEventListener('blur',clearDrag)
