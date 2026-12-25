@@ -2,7 +2,7 @@ const files='abcdefghij',side=p=>!p||p==='.'?0:p===p.toUpperCase()?1:-1,
 nameOf=i=>files[i%10]+(8-Math.floor(i/10)),color=t=>t===1?'White':'Black',
 piece=(p,t)=>t===1?p:p.toLowerCase()
 function fresh(){
- return {b:[...'rlnbqkbnlrpppppppppp' + '.'.repeat(40)+'PPPPPPPPPPRLNBQKBNLR'],t:1,rights:[0,9,70,79],ep:-1,h:[],quiet:0,seen:[],last:[]}
+ return {b:[...'rlnbqkbnlrpppppppppp' + '.'.repeat(40)+'PPPPPPPPPPRLNBQKBNLR'],t:1,rights:[0,9,70,79],ep:-1,h:[],taken:[],quiet:0,seen:[],last:[]}
 }
 function targets(g,i,attack=false){
  const b=g.b,t=side(b[i]),p=b[i].toUpperCase(),x=i%10,y=Math.floor(i/10),a=[]
@@ -59,6 +59,8 @@ function key(g){
 function play(g,i,j,q='Q'){
  if(!legal(g,i).includes(j)||![...'QRBNL'].includes(q))throw Error('Illegal move')
  let n=apply(g,i,j,q),c=check(n,n.t),p=g.b[i].toUpperCase()
+ const captured=g.b[j]!=='.'?g.b[j]:p==='P'&&j===g.ep?g.b[j+10*g.t]:null
+ if(captured)n.taken=[...g.taken,captured]
  n.seen=[...g.seen,key(g)]
  if(!n.b.some((_,k)=>legal(n,k).length))n.end=c?color(g.t)+' wins · Checkmate':'Draw · Stalemate'
  else if(n.quiet>=100||n.b.filter(v=>v!=='.').length===2||n.seen.filter(v=>v===key(n)).length>=2)n.end='Draw'
