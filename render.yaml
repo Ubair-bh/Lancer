@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: lancer-ten-chess
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: node --check server.js
+    startCommand: node server.js
+    healthCheckPath: /
