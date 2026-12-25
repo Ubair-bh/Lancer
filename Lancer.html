@@ -555,12 +555,22 @@ function players(){
   const top=id==='above',t=(top?-1:1)*(reverse?-1:1),turn=!g.end&&g.t===t&&(!me||ready)
   const tools=top?'<button class="control" title="'+(focused?'Show controls':'Focus mode')+'" aria-label="'+(focused?'Show controls':'Focus mode')+'" onclick="focusMode()">'+ic(focused?'shrink':'expand')+'</button>':''
   const taken=g.taken.filter(p=>side(p)===-t).sort().map(icon).join('')
-  $(id).innerHTML=avatar(t===1)+'<div class="side-id"><div class="player-name">'+color(t)+(me===t?'<span class="you">You</span>':'')+'</div><div class="captured">'+taken+'</div></div>'+
+  $(id).innerHTML=avatar(t===1)+'<div class="side-id"><div class="player-name">'+(mode==='bot'?(t===1?'You':'Computer · Level '+botLevel):color(t))+(me===t?'<span class="you">You</span>':'')+'</div><div class="captured">'+taken+'</div></div>'+
     (turn?'<span class="turn '+(checked?'warn':'')+'">'+(checked?'Check':t===me?'Your move':'To move')+'</span>':'')+(gameClock&&gameClock.tc!=='0'?'<span class="chess-clock" id="clock'+t+'"></span>':'')+tools
  }
  paintClocks()
 }
-function interactive(){return !busy&&!g.end&&(!me||ready&&me===g.t)&&mode!=='join'}
+
+let botLevel=Number(read('lancerBotLevel','3'))||3,botTimer=0;
+function setBotLevel(v){botLevel=Math.max(1,Math.min(5,Number(v)||3));save('lancerBotLevel',botLevel)}
+function botMoves(p){const m=[];for(let i=0;i<80;i++)if(side(p.b[i])===p.t)for(const j of legal(p,i))m.push([i,j]);return m}
+const botValues={P:100,N:310,B:330,L:290,R:500,Q:900,K:20000,'.':0};
+function botEval(p){let s=0;for(let i=0;i<80;i++){const v=p.b[i],t=side(v);if(!t)continue;const k=v.toUpperCase(),x=i%10,y=Math.floor(i/10);s+=t*(botValues[k]+(k==='K'?0:Math.round(18-3*(Math.abs(x-4.5)+Math.abs(y-3.5))))+(k==='P'?5*(t===1?6-y:y-1):0))}return s*p.t}
+function botPick(p){const deadline=performance.now()+[0,80,150,300,550,900][botLevel],moves=botMoves(p);if(!moves.length)return null;if(botLevel===1&&Math.random()<.65)return moves[Math.floor(Math.random()*moves.length)];const order=(p,m)=>m.sort((a,b)=>botValues[p.b[b[1]].toUpperCase()]-botValues[p.b[a[1]].toUpperCase()]);const stop={};function search(p,d,a,b){if(performance.now()>deadline)throw stop;if(!d)return botEval(p);const ms=order(p,botMoves(p));if(!ms.length)return check(p,p.t)?-100000-d:0;let best=-Infinity;for(const [i,j] of ms){const s=-search(apply(p,i,j),d-1,-b,-a);best=Math.max(best,s);a=Math.max(a,s);if(a>=b)break}return best}let best=moves[0];for(let d=1;d<=[0,1,1,2,3,4][botLevel];d++){try{let score=-Infinity,pick=best;for(const [i,j] of order(p,moves)){const s=-search(apply(p,i,j),d-1,-Infinity,-score)+(botLevel===2?Math.random()*45:0);if(s>score){score=s;pick=[i,j]}}best=pick}catch(e){if(e!==stop)throw e;break}}return best}
+function queueBot(){clearTimeout(botTimer);if(mode!=='bot'||g.end||g.t!==-1)return;const position=g;botTimer=setTimeout(()=>{if(mode!=='bot'||g!==position||g.end)return;const m=botPick(g);if(!m)return;if(gameClock&&gameClock.tc!=='0'&&settle(gameClock,g.t)){gameClock.at=0;g.end=flag(g.t);render();return}const before=g;if(gameClock&&gameClock.tc!=='0')gameClock.b+=gameClock.inc;g=play(g,m[0],m[1]);sel=-1;render();feedback(before)},250)}
+function computer(){clearTimeout(botTimer);beginLocalClock();mode='bot';reverse=false;stack=[];sel=-1;g=fresh();$('status').textContent='';render()}
+
+function interactive(){return !busy&&!g.end&&(!me||ready&&me===g.t)&&mode!=='join'&&(mode!=='bot'||g.t===1)}
 const sq=i=>$('board').children[reverse?79-i:i]
 function draw(){
  const opts=legal(g,sel),c=check(g,g.t),can=interactive()
@@ -612,7 +622,7 @@ function render(){
   html=header('Play Lancer','10 × 8')+'<label class="time-choice">Time control <select onchange="setTime(this.value)">'+[['1','1 min · Bullet'],['3','3 min · Blitz'],['32','3 + 2 · Blitz'],['5','5 min · Blitz'],['10','10 min · Rapid'],['15','15 min · Rapid'],['1510','15 + 10 · Rapid'],['0','Untimed']].map(([v,n])=>'<option value="'+v+'" '+(v===tc?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
    '<button class="lesson" onclick="help()" aria-label="Learn the Lancer move"><span class="mini" aria-hidden="true">'+diagram()+'</span><span><strong>The Lancer</strong>Jump two squares straight or step one square diagonally.</span></button>'+
    (offline?'':option('Play online','Find an opponent','online','start(1)')+option('Play locally','Share one board','local','local()'))+
-   preferences+(offline?action('Play locally','local','local()','primary'):action('Invite a friend','friend','start(2)','primary'))
+   '<label class="time-choice">Computer level <select onchange="setBotLevel(this.value)">'+['Beginner','Easy','Intermediate','Advanced','Expert'].map((n,i)=>'<option value="'+(i+1)+'" '+(botLevel===i+1?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+option('Play computer','Challenge the engine','grid','computer()')+preferences+(offline?action('Play locally','local','local()','primary'):action('Invite a friend','friend','start(2)','primary'))
  }else if(waiting||mode==='join'&&!me){
   if(!me)html=header('Joining game…')
   else if(mode==='quick'){
@@ -627,10 +637,10 @@ function render(){
   html=header(result)+'<p>'+(why||'Game drawn')+' · '+g.h.length+' half-moves</p>'+
     (me?(vote==='sent'?'<p>Waiting for your opponent to accept…</p>'+action('Cancel rematch','x',"sync('withdraw')"):
     action(vote==='received'?'Accept rematch':'Offer rematch','again',"sync('rematch')",'primary')):
-    action('Play again','again','local()','primary'))+action('New game','back','leave()','quiet')
+    action('Play again','again',mode==='bot'?'computer()':'local()','primary'))+action('New game','back','leave()','quiet')
  }else{
-  const title=me?(me===g.t?'Your move':'Their move'):color(g.t)+' to move'
-  html=header(title,me?'Online':'Local')+'<div class="moves"><div class="logtitle">Moves<span>'+(gameClock&&gameClock.tc!=='0'?Math.round(controls[gameClock.tc][0]/60)+' min'+(gameClock.inc?' + '+gameClock.inc/1000:''):'Untimed')+'</span></div><div id="log">'
+  const title=mode==='bot'?(g.t===1?'Your move':'Computer thinking…'):me?(me===g.t?'Your move':'Their move'):color(g.t)+' to move'
+  html=header(title,me?'Online':mode==='bot'?'Computer':'Local')+'<div class="moves"><div class="logtitle">Moves<span>'+(gameClock&&gameClock.tc!=='0'?Math.round(controls[gameClock.tc][0]/60)+' min'+(gameClock.inc?' + '+gameClock.inc/1000:''):'Untimed')+'</span></div><div id="log">'
   if(!g.h.length)html+='<div class="empty">'+icon('L')+'White moves first</div>'
   for(let n=0;n<g.h.length;n+=2){
    const cell=k=>'<span class="'+(k===g.h.length-1?'current':'')+'">'+(g.h[k]||'')+'</span>'
@@ -645,10 +655,12 @@ function render(){
  if($('log'))$('log').scrollTop=$('log').scrollHeight
 }
 function local(){
+ clearTimeout(botTimer)
  beginLocalClock();mode='local';stack=[];sel=-1;g=fresh();$('status').textContent='';render()
 }
 function undo(){
  if(me||!stack.length)return
+ clearTimeout(botTimer)
  g=stack.pop();gameClock=clockStack.pop()||gameClock;if(gameClock&&gameClock.at)gameClock.at=Date.now();sel=-1;render();strike(1,.82,.65,0)
 }
 function choose(i){
@@ -677,6 +689,7 @@ function move(j,q,dragged=false){
  g=play(before,i,j,q);sel=-1
  render();feedback(before,dragged)
  if(me)return sync('move',{i,j,q},before)
+ if(mode==='bot')queueBot()
 }
 function clearDrag(){
  if(!gesture)return
@@ -769,6 +782,7 @@ async function leave(){
  reset()
 }
 function reset(){
+ clearTimeout(botTimer)
  epoch++
  if(!offline)history.replaceState(null,'',location.pathname)
  gameClock=null;clockStack=[];room='';me=0;ready=reverse=false;mode='home';stack=[];sel=-1;g=fresh()
