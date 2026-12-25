@@ -1,0 +1,1 @@
+const fs=require('node:fs');fs.mkdirSync('cloudflare-public',{recursive:true});fs.copyFileSync('Lancer.html','cloudflare-public/index.html');fs.cpSync('assets','cloudflare-public/assets',{recursive:true});
