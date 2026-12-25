@@ -210,6 +210,7 @@ body.focus header{display:none}
  .home-card .action.mode{font-size:12px;padding:4px}
  body.focus main{max-width:calc(125svh - 125px)}
 }
+.chess-clock{font-variant-numeric:tabular-nums;font-weight:800;font-size:clamp(18px,4vw,26px);padding:5px 9px;border-radius:5px;background:var(--raised);color:var(--muted);white-space:nowrap}.chess-clock.running{background:#e8e8e8;color:#242424}.chess-clock.low{background:#9d3434;color:white}.time-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}.time-choice select{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--border);padding:8px;border-radius:6px}
 </style></head>
 <body class="timber">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -536,6 +537,18 @@ function flipBoard(){
 function focusMode(){
  focused=!focused;document.body.classList.toggle('focus',focused);players()
 }
+const controls={'0':[0,0],'1':[60,0],'3':[180,0],'32':[180,2],'5':[300,0],'10':[600,0],'15':[900,0],'1510':[900,10]};
+function newClock(tc){const [s,inc]=controls[tc]||controls['10'];return {tc,w:s*1000,b:s*1000,inc:inc*1000,at:0}}
+function remaining(c,t,now=Date.now()){return Math.max(0,c[t===1?'w':'b']-(c.at?Math.max(0,now-c.at):0))}
+function settle(c,t,now=Date.now()){if(c.tc==='0'||!c.at)return false;const k=t===1?'w':'b';c[k]=remaining(c,t,now);c.at=now;return c[k]<=0}
+function flag(t){return (t===1?'Black':'White')+' wins · Timeout'}
+let tc=read('lancerTime','10'),gameClock=null,clockStack=[];
+if(!Object.hasOwn(controls,tc))tc='10';
+function setTime(v){tc=v;save('lancerTime',v)}
+function clockText(ms){let s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function paintClocks(){if(!gameClock||gameClock.tc==='0')return;for(const t of [1,-1]){const el=$('clock'+t);if(!el)continue;const running=!g.end&&g.t===t&&(!me||ready)&&!!gameClock.at;const ms=running?remaining(gameClock,t):gameClock[t===1?'w':'b'];el.textContent=clockText(ms);el.classList.toggle('running',running);el.classList.toggle('low',ms<=20000)}
+if(!me&&!g.end&&gameClock.at&&remaining(gameClock,g.t)<=0){settle(gameClock,g.t);gameClock.at=0;g.end=flag(g.t);render();finishSound()}}
+function beginLocalClock(){gameClock=newClock(tc);clockStack=[];if(tc!=='0')gameClock.at=Date.now()}
 function players(){
  const checked=check(g,g.t)
  for(const id of ['above','below']){
@@ -543,8 +556,9 @@ function players(){
   const tools=top?'<button class="control" title="'+(focused?'Show controls':'Focus mode')+'" aria-label="'+(focused?'Show controls':'Focus mode')+'" onclick="focusMode()">'+ic(focused?'shrink':'expand')+'</button>':''
   const taken=g.taken.filter(p=>side(p)===-t).sort().map(icon).join('')
   $(id).innerHTML=avatar(t===1)+'<div class="side-id"><div class="player-name">'+color(t)+(me===t?'<span class="you">You</span>':'')+'</div><div class="captured">'+taken+'</div></div>'+
-    (turn?'<span class="turn '+(checked?'warn':'')+'">'+(checked?'Check':t===me?'Your move':'To move')+'</span>':'')+tools
+    (turn?'<span class="turn '+(checked?'warn':'')+'">'+(checked?'Check':t===me?'Your move':'To move')+'</span>':'')+(gameClock&&gameClock.tc!=='0'?'<span class="chess-clock" id="clock'+t+'"></span>':'')+tools
  }
+ paintClocks()
 }
 function interactive(){return !busy&&!g.end&&(!me||ready&&me===g.t)&&mode!=='join'}
 const sq=i=>$('board').children[reverse?79-i:i]
@@ -595,7 +609,7 @@ function render(){
  let html=''
  if(home){
   const option=(title,desc,key,fn)=>'<button class="action mode" aria-label="'+title+'" onclick="'+fn+'">'+ic(key)+'<span><span>'+title+'</span><small>'+desc+'</small></span>'+ic('arrow','arrow')+'</button>'
-  html=header('Play Lancer','10 × 8')+
+  html=header('Play Lancer','10 × 8')+'<label class="time-choice">Time control <select onchange="setTime(this.value)">'+[['1','1 min · Bullet'],['3','3 min · Blitz'],['32','3 + 2 · Blitz'],['5','5 min · Blitz'],['10','10 min · Rapid'],['15','15 min · Rapid'],['1510','15 + 10 · Rapid'],['0','Untimed']].map(([v,n])=>'<option value="'+v+'" '+(v===tc?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
    '<button class="lesson" onclick="help()" aria-label="Learn the Lancer move"><span class="mini" aria-hidden="true">'+diagram()+'</span><span><strong>The Lancer</strong>Jump two squares straight or step one square diagonally.</span></button>'+
    (offline?'':option('Play online','Find an opponent','online','start(1)')+option('Play locally','Share one board','local','local()'))+
    preferences+(offline?action('Play locally','local','local()','primary'):action('Invite a friend','friend','start(2)','primary'))
@@ -616,7 +630,7 @@ function render(){
     action('Play again','again','local()','primary'))+action('New game','back','leave()','quiet')
  }else{
   const title=me?(me===g.t?'Your move':'Their move'):color(g.t)+' to move'
-  html=header(title,me?'Online':'Local')+'<div class="moves"><div class="logtitle">Moves<span>Untimed</span></div><div id="log">'
+  html=header(title,me?'Online':'Local')+'<div class="moves"><div class="logtitle">Moves<span>'+(gameClock&&gameClock.tc!=='0'?Math.round(controls[gameClock.tc][0]/60)+' min'+(gameClock.inc?' + '+gameClock.inc/1000:''):'Untimed')+'</span></div><div id="log">'
   if(!g.h.length)html+='<div class="empty">'+icon('L')+'White moves first</div>'
   for(let n=0;n<g.h.length;n+=2){
    const cell=k=>'<span class="'+(k===g.h.length-1?'current':'')+'">'+(g.h[k]||'')+'</span>'
@@ -631,15 +645,15 @@ function render(){
  if($('log'))$('log').scrollTop=$('log').scrollHeight
 }
 function local(){
- mode='local';stack=[];sel=-1;g=fresh();$('status').textContent='';render()
+ beginLocalClock();mode='local';stack=[];sel=-1;g=fresh();$('status').textContent='';render()
 }
 function undo(){
  if(me||!stack.length)return
- g=stack.pop();sel=-1;render();strike(1,.82,.65,0)
+ g=stack.pop();gameClock=clockStack.pop()||gameClock;if(gameClock&&gameClock.at)gameClock.at=Date.now();sel=-1;render();strike(1,.82,.65,0)
 }
 function choose(i){
  if(!interactive())return
- if(mode==='home'){mode='local';sel=i;render()}
+ if(mode==='home'){beginLocalClock();mode='local';sel=i;render()}
  else{sel=i;draw()}
 }
 function tap(i,dragged=false){
@@ -658,7 +672,7 @@ function move(j,q,dragged=false){
  let i=sel
  if(!interactive()||!legal(g,i).includes(j))return
  const before=g
- if(!me)stack.push(before)
+ if(!me){if(gameClock&&gameClock.tc!=='0'&&settle(gameClock,g.t)){gameClock.at=0;g.end=flag(g.t);render();return}stack.push(before);clockStack.push(gameClock?{...gameClock}:null);if(gameClock&&gameClock.tc!=='0')gameClock[g.t===1?'w':'b']+=gameClock.inc}
  // Render the landing immediately. The server still checks turn and legality.
  g=play(before,i,j,q);sel=-1
  render();feedback(before,dragged)
@@ -757,7 +771,7 @@ async function leave(){
 function reset(){
  epoch++
  if(!offline)history.replaceState(null,'',location.pathname)
- room='';me=0;ready=reverse=false;mode='home';stack=[];sel=-1;g=fresh()
+ gameClock=null;clockStack=[];room='';me=0;ready=reverse=false;mode='home';stack=[];sel=-1;g=fresh()
  round=1;vote='';busy=polling=false;$('status').textContent='';render()
 }
 async function sync(action,extra={},before=null){
@@ -772,7 +786,7 @@ async function sync(action,extra={},before=null){
  const request=epoch
  try{
   const result=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({action,room,token,ply:(before||g).h.length,round,...extra}),signal:AbortSignal.timeout(15000)})
+   body:JSON.stringify({action,room,token,tc,ply:(before||g).h.length,round,...extra}),signal:AbortSignal.timeout(15000)})
   if(!result.ok)throw Error('Connection interrupted')
   const r=await result.json()
   if(request!==epoch)return
@@ -783,6 +797,7 @@ async function sync(action,extra={},before=null){
   }
   if(!r.room)return reset()
   $('status').textContent=''
+  if(r.clock){gameClock={...r.clock};if(gameClock.at)gameClock.at=Date.now()-(r.serverNow-gameClock.at);paintClocks()}
   if(poll&&ready===r.ready&&round===r.round&&vote===r.vote&&g.h.length===r.g.h.length&&g.end===r.g.end)return
   // Keep an in-flight animation intact when the server confirms the predicted move.
   if(before&&round===r.round&&r.g.end===g.end&&r.g.h.length===g.h.length&&
@@ -825,6 +840,7 @@ $('closeHelp').innerHTML=ic('x')
 paintSound()
 
 render()
+setInterval(paintClocks,100)
 if(room&&!offline){mode='join';render();sync('join')}
 function pollRoom(){if(me&&!busy&&!document.hidden)sync('poll')}
 document.addEventListener('visibilitychange',pollRoom)
