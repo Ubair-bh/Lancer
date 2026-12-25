@@ -240,6 +240,7 @@ h1,h2{letter-spacing:-.045em;font-weight:780}
 @media(max-width:540px){:root{--radius:7px}.card{border-radius:14px}}
 @media(prefers-reduced-motion:reduce){.action,.sq:before{transition:none}}
 
+.font-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:14px}.font-choice select{font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--border);border-radius:8px;padding:7px;max-width:70%}
 </style></head>
 <body class="timber">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -512,6 +513,7 @@ document.addEventListener('pointerdown',arm,{passive:true,capture:true})
 document.addEventListener('keydown',arm,{capture:true})
 const palettes=[['Glacier','#e1efff','#6385b8'],['Jade','#d7f5e8','#368c79'],['Sunset','#ffe5cf','#c77578'],['Amethyst','#eee4ff','#8b75b9'],['Walnut','#deb47c','#884933']]
 let chosen=read('lancerBoard','1'),sliding=read('lancerSlide','yes')!=='no'
+function chooseFont(value){const fonts={apple:'-apple-system,BlinkMacSystemFont,"Segoe UI",DM,sans-serif',dm:'DM,system-ui,sans-serif',classic:'Georgia,serif',mono:'ui-monospace,Menlo,Consolas,monospace'};if(!Object.hasOwn(fonts,value))value='apple';document.body.style.fontFamily=fonts[value];save('lancerFont',value);const el=document.getElementById('fontChoice');if(el)el.value=value;}
 function theme(value){
  const custom=/^#[a-f0-9]{6}$/i.test(value)
  let index=custom?-1:(palettes[Number(value)]?Number(value):0)
@@ -620,7 +622,7 @@ function render(){
  const home=mode==='home',waiting=me&&!ready
  const panel=$('panel')
  $('card').classList.toggle('home-card',home)
- const preferences='<div class="preferences"><div id="themes" class="theme-row"></div><button id="slide" class="switch-row" onclick="toggleSlide()"></button></div>'
+ const preferences='<div class="preferences"><div id="themes" class="theme-row"></div><label class="font-choice">Font <select id="fontChoice" onchange="chooseFont(this.value)"><option value="apple">Apple / System</option><option value="dm">DM Sans (Original)</option><option value="classic">Classic Serif</option><option value="mono">Monospace</option></select></label><button id="slide" class="switch-row" onclick="toggleSlide()"></button></div>'
  const header=(title,tag='')=>'<div class="headline"><h1>'+title+'</h1>'+(tag?'<span class="tag">'+tag+'</span>':'')+'</div>'
  let html=''
  if(home){
@@ -656,7 +658,7 @@ function render(){
    (stack.length?action('Undo move','undo','undo()'):'')+action('End game','flag','leave()','quiet'))
  }
  panel.innerHTML=html+(home?'':preferences)
- theme(chosen);paintSlide()
+ theme(chosen);paintSlide();chooseFont(read('lancerFont','apple'))
  if($('url'))$('url').value=location.href
  if($('log'))$('log').scrollTop=$('log').scrollHeight
 }
