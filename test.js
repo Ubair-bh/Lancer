@@ -6,7 +6,7 @@ function client(script){
   classList:{toggle(){},add(){},remove(){}}
  })
  const ctx=vm.createContext({
-  document:{documentElement:{style:{setProperty(){}}},getElementById:k=>dom[k]??=node(),addEventListener(){}},
+  document:{body:node(),documentElement:{style:{setProperty(){}}},getElementById:k=>dom[k]??=node(),addEventListener(){}},
   window:{addEventListener(){},matchMedia(){return {matches:true}}},
   location:{protocol:'http:',hash:''},localStorage:{getItem(){},setItem(){}},crypto:require('node:crypto').webcrypto,
   history:{replaceState(){}},AbortSignal,fetch:(_,opts)=>fetch(url,opts),setInterval(){},setTimeout(){},clearTimeout(){}

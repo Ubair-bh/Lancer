@@ -8,7 +8,7 @@ Use **Invite a friend** to copy a private game link. The first other browser to 
 
 Each Lancer can jump exactly two squares horizontally or vertically, or step one square diagonally. It captures on landing. Try b1 to b3. Standard chess moves apply to other pieces. Castle by moving the king from f to d or h. Pawns may also promote to a Lancer.
 
-Tap two squares or drag a piece. Use the header to flip the board, read the rules, or mute the game. The button beside the top player hides the game panel. Your sound and board color preferences stay in your browser. Audio starts after a user gesture. The game respects reduced motion.
+Tap two squares or drag a piece. Use the navigation bar to flip the board, read the rules, or mute the game. The button beside the top player hides the game panel. The default maple and walnut board has classic ivory and charcoal pieces. Piece movement toggles between a 105 ms slide and instant moves. Dragging always drops immediately. Your sound and board color preferences stay in your browser. Audio starts after a user gesture. The game respects reduced motion.
 
 ## Running
 
